@@ -15,6 +15,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.garusitell.limitbuycommercebackend.global.config.SecurityConfig;
 import io.garusitell.limitbuycommercebackend.global.exception.BusinessException;
+import io.garusitell.limitbuycommercebackend.global.security.jwt.JwtAccessDeniedHandler;
+import io.garusitell.limitbuycommercebackend.global.security.jwt.JwtAuthenticationEntryPoint;
+import io.garusitell.limitbuycommercebackend.global.security.jwt.JwtAuthenticationFilter;
+import io.garusitell.limitbuycommercebackend.global.security.jwt.JwtTokenProvider;
 import io.garusitell.limitbuycommercebackend.product.application.command.AdminProductListQuery;
 import io.garusitell.limitbuycommercebackend.product.application.command.ProductCreateCommand;
 import io.garusitell.limitbuycommercebackend.product.application.command.ProductSalesAction;
@@ -52,7 +56,12 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest({ProductController.class, AdminProductController.class})
-@Import(SecurityConfig.class)
+@Import({
+    SecurityConfig.class,
+    JwtAuthenticationFilter.class,
+    JwtAuthenticationEntryPoint.class,
+    JwtAccessDeniedHandler.class
+})
 @WithMockUser(username = "tester", roles = "ADMIN")
 class ProductControllerTest {
 
@@ -67,6 +76,9 @@ class ProductControllerTest {
 
   @MockitoBean
   private ProductQueryService productQueryService;
+
+  @MockitoBean
+  private JwtTokenProvider jwtTokenProvider;
 
   @Test
   void 등록은_201과_ApiResponse로_PRD_ID를_반환한다() throws Exception {

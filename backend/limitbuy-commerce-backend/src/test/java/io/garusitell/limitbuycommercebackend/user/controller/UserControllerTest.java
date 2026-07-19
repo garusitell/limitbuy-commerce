@@ -11,6 +11,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.garusitell.limitbuycommercebackend.global.config.SecurityConfig;
 import io.garusitell.limitbuycommercebackend.global.security.jwt.JwtCookieProvider;
+import io.garusitell.limitbuycommercebackend.global.security.jwt.JwtAccessDeniedHandler;
+import io.garusitell.limitbuycommercebackend.global.security.jwt.JwtAuthenticationEntryPoint;
+import io.garusitell.limitbuycommercebackend.global.security.jwt.JwtAuthenticationFilter;
+import io.garusitell.limitbuycommercebackend.global.security.jwt.JwtTokenProvider;
 import io.garusitell.limitbuycommercebackend.user.dto.request.UserLoginRequest;
 import io.garusitell.limitbuycommercebackend.user.dto.request.UserSignUpRequest;
 import io.garusitell.limitbuycommercebackend.user.dto.response.UserLoginResult;
@@ -30,7 +34,12 @@ import org.springframework.test.web.servlet.MockMvc;
 
 
 @WebMvcTest(UserController.class)
-@Import(SecurityConfig.class)
+@Import({
+    SecurityConfig.class,
+    JwtAuthenticationFilter.class,
+    JwtAuthenticationEntryPoint.class,
+    JwtAccessDeniedHandler.class
+})
 class UserControllerTest {
   @Autowired
   private MockMvc mockMvc;
@@ -46,6 +55,9 @@ class UserControllerTest {
 
   @MockitoBean
   private JwtCookieProvider jwtCookieProvider;
+
+  @MockitoBean
+  private JwtTokenProvider jwtTokenProvider;
 
   @Test
   @DisplayName("회원가입 요청에 성공한다")
