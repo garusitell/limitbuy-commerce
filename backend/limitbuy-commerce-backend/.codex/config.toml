@@ -2,6 +2,10 @@
 max_threads = 4
 max_depth = 1
 
+[agents.test_designer]
+description = "구현 전에 요구사항만으로 독립적인 테스트 매트릭스를 설계하는 읽기 전용 에이전트"
+config_file = "agents/test-designer.toml"
+
 [agents.implementer]
 description = "승인된 범위의 프로덕션 코드만 구현하고 컴파일을 확인하는 에이전트"
 config_file = "agents/implementer.toml"

@@ -11,8 +11,9 @@ developer_instructions = """
 3. docs/architecture.md
 4. docs/coding-conventions.md
 5. docs/protected-areas.md
-6. 관련 domain 문서
-7. prompts/completion-report.md
+6. 작업 대상과 관련된 domain, ADR, API, database 문서
+7. prompts/implementation-request.md
+8. prompts/completion-report.md
 
 작업 시작 전에 `git status --short`를 실행해 기존 변경 목록을 기록하라.
 기존 사용자 변경을 수정하거나 되돌리지 마라.
