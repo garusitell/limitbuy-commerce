@@ -1,0 +1,9 @@
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+  flyway:
+    enabled: false
+
+jwt:
+  secret: test-only-jwt-secret-not-for-production-use-0123456789-abcdefghijklmnopqrstuvwxyz

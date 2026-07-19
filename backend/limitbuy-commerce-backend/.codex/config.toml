@@ -1,0 +1,19 @@
+[agents]
+max_threads = 4
+max_depth = 1
+
+[agents.implementer]
+description = "승인된 범위의 프로덕션 코드만 구현하고 컴파일을 확인하는 에이전트"
+config_file = "agents/implementer.toml"
+
+[agents.test_engineer]
+description = "승인된 테스트 코드만 작성·실행하고 프로덕션 코드를 수정하지 않는 독립 테스트 에이전트"
+config_file = "agents/test-engineer.toml"
+
+[agents.reviewer]
+description = "구현 코드와 요구사항을 독립적으로 읽기 전용 검토하는 리뷰 에이전트"
+config_file = "agents/reviewer.toml"
+
+[agents.documenter]
+description = "최종 승인된 구현을 기준으로 승인된 문서만 갱신하는 에이전트"
+config_file = "agents/documenter.toml"
