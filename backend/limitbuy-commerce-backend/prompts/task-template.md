@@ -6,6 +6,7 @@
 
 ## 사용할 에이전트
 
+- `test_designer`: 구현 전 요구사항 기반 테스트 매트릭스 설계
 - `implementer`: 프로덕션 구현만 수행
 - `test_engineer`: 테스트만 작성·실행
 - `reviewer`: 읽기 전용 코드·테스트·문서 정합성 검토
@@ -44,6 +45,7 @@
 
 | 역할 | 검증 |
 |---|---|
+| test_designer | 파일 수정 없이 구현 전 테스트 매트릭스와 모호한 기대 결과 정리 |
 | implementer | 가능한 경우 `./gradlew compileJava` 실행 |
 | test_engineer | 관련 테스트, 전체 테스트와 `./gradlew check` 실행 |
 | reviewer | 파일 수정 없이 구현 diff와 승인된 요구사항을 독립 검토 |
@@ -66,7 +68,7 @@
 ## 표준 흐름
 
 ```text
-implementer → 체크포인트 → test_engineer + reviewer 병렬
+test_designer → 테스트 기준 고정 → implementer → 체크포인트 → test_engineer + reviewer 병렬
 → PM 또는 메인 에이전트 종합 판단 → documenter
 ```
 

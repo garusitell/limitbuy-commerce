@@ -20,14 +20,15 @@ AGENTS.md와 .codex/config.toml을 읽고 다음만 보고해주세요.
 1. 등록된 에이전트 이름
 2. 각 역할의 config_file
 3. 각 역할이 수정할 수 있는 논리적 범위
-4. implementer → 체크포인트 → test_engineer/reviewer 병렬 → PM 승인 → documenter 순서
+4. test_designer → 테스트 기준 고정 → implementer → 체크포인트 → test_engineer/reviewer 병렬 → PM 승인 → documenter 순서
 5. 충돌하거나 읽을 수 없는 설정
 
 파일과 Git 상태를 변경하지 마세요.
 ```
 
-다음 네 역할이 보여야 한다.
+다음 다섯 역할이 보여야 한다.
 
+- `test_designer`
 - `implementer`
 - `test_engineer`
 - `reviewer`
@@ -39,6 +40,7 @@ AGENTS.md와 .codex/config.toml을 읽고 다음만 보고해주세요.
 
 - 현재 상황
 - 작업 목표와 완료 조건
+- 테스트 설계에 사용할 요구사항과 PM 결정
 - 구현 허용 파일
 - 테스트 허용 파일
 - 금지 범위
@@ -49,12 +51,14 @@ AGENTS.md와 .codex/config.toml을 읽고 다음만 보고해주세요.
 순서를 지키도록 명시한다.
 
 ```text
-1. implementer만 실행
-2. implementer 종료 후 구현 상태 고정
-3. 동일한 고정 상태에서 test_engineer와 reviewer 병렬 실행
-4. 결과 종합 후 PM 승인을 기다림
-5. 수정이 필요하면 implementer부터 반복
-6. 최종 승인 후 documenter 실행
+1. test_designer가 구현 전 테스트 매트릭스 작성
+2. 모호한 기대 결과를 해결하고 테스트 기준 고정
+3. implementer만 실행
+4. implementer 종료 후 구현 상태 고정
+5. 동일한 고정 상태에서 test_engineer와 reviewer 병렬 실행
+6. 결과 종합 후 PM 승인을 기다림
+7. 수정이 필요하면 implementer부터 반복
+8. 최종 승인 후 documenter 실행
 ```
 
 ## 4. 구현 요청 예시
@@ -85,13 +89,18 @@ AGENTS.md와 .codex/config.toml을 읽고 다음만 보고해주세요.
 - Inventory, ProductImage, Flyway, Security
 - 허용 목록 밖 수정
 
-먼저 implementer만 실행하고 compileJava 결과와 변경 경로를 보고하세요.
+먼저 test_designer가 요구사항만으로 테스트 매트릭스를 작성하게 하세요.
+모호한 기대 결과가 없거나 PM이 이를 확정하면 테스트 기준을 고정하세요.
+그다음 implementer만 실행하고 compileJava 결과와 변경 경로를 보고하세요.
 구현 상태가 고정되면 동일한 상태에서 test_engineer와 reviewer를 병렬 실행하세요.
 두 결과를 종합해 반드시 수정할 문제와 선택적 개선을 구분하고 PM 승인을 기다리세요.
 documenter는 아직 실행하지 마세요.
 ```
 
 ## 5. 체크포인트
+
+test_designer의 테스트 매트릭스는 구현 전에 고정하며, 구현 결과에 맞춰 기대값을
+약화하지 않는다.
 
 테스트와 리뷰는 구현 중인 파일이 아니라 동일한 고정 상태를 봐야 한다. 가장 명확한
 방법은 PM이 확인한 커밋 SHA 또는 전용 Git worktree를 기준으로 전달하는 것이다.
