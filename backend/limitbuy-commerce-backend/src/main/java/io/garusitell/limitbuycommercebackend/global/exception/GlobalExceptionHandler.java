@@ -3,7 +3,9 @@ package io.garusitell.limitbuycommercebackend.global.exception;
 import io.garusitell.limitbuycommercebackend.global.response.ApiResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -32,6 +34,16 @@ public class GlobalExceptionHandler {
     return ResponseEntity
         .status(CommonErrorCode.INVALID_INPUT_VALUE.getStatus())
         .body(ApiResponse.fail(message));
+  }
+
+  @ExceptionHandler({
+      HttpMessageNotReadableException.class,
+      MethodArgumentTypeMismatchException.class
+  })
+  public ResponseEntity<ApiResponse<Void>> handleInvalidRequest(Exception e) {
+    return ResponseEntity
+        .status(CommonErrorCode.INVALID_INPUT_VALUE.getStatus())
+        .body(ApiResponse.fail(CommonErrorCode.INVALID_INPUT_VALUE.getMessage()));
   }
 
   @ExceptionHandler(Exception.class)

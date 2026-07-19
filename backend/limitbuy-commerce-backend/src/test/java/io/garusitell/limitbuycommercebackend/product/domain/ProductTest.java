@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.garusitell.limitbuycommercebackend.global.exception.BusinessException;
 import io.garusitell.limitbuycommercebackend.product.exception.ProductErrorCode;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
@@ -128,6 +129,52 @@ class ProductTest {
   }
 
   @Test
+  void 길이가_10000자인_description으로_Product를_생성한다() {
+    String description = "설".repeat(10_000);
+
+    Product product = Product.create(
+        PRODUCT_NAME, "  " + description + "  ", Money.of(10_000L), createCategory());
+
+    assertThat(product.getDescription()).isEqualTo(description);
+  }
+
+  @Test
+  void 길이가_10001자인_description으로_Product를_생성할_수_없다() {
+    assertBusinessException(
+        () -> Product.create(
+            PRODUCT_NAME, "설".repeat(10_001), Money.of(10_000L), createCategory()),
+        ProductErrorCode.INVALID_PRODUCT_DESCRIPTION);
+  }
+
+  @Test
+  void 전체_변경에서_description_검증이_실패하면_모든_필드를_유지한다() {
+    Product product = createProduct();
+    Category originalCategory = product.getCategory();
+
+    assertBusinessException(
+        () -> product.update(
+            "변경 상품", "설".repeat(10_001), Money.of(20_000L), Category.create("생활가전")),
+        ProductErrorCode.INVALID_PRODUCT_DESCRIPTION);
+
+    assertOriginalProductState(product, originalCategory);
+  }
+
+  @Test
+  void 저장된_ID로_상품번호를_생성한다() {
+    Product product = createProduct();
+    setProductId(product, 10L);
+
+    assertThat(product.getProductNumber()).isEqualTo("PRD-10");
+  }
+
+  @Test
+  void 미영속_Product의_상품번호_호출은_IllegalStateException으로_실패한다() {
+    assertThatThrownBy(() -> createProduct().getProductNumber())
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessage("Product id must be assigned before creating product number");
+  }
+
+  @Test
   void 가격이_1원이면_Product를_생성한다() {
     // when
     Product product = Product.create(PRODUCT_NAME, DESCRIPTION, Money.of(1L), createCategory());
@@ -181,6 +228,52 @@ class ProductTest {
     // then
     assertThat(product.getName()).isEqualTo(PRODUCT_NAME);
     assertThat(product.getDescription()).isEqualTo(DESCRIPTION);
+  }
+
+  @Test
+  void 전체_정보를_한번에_변경하고_정규화한다() {
+    Product product = createProduct();
+    Category changedCategory = Category.create("생활가전");
+
+    product.update("  변경 상품  ", "   ", Money.of(20_000L), changedCategory);
+
+    assertThat(product.getName()).isEqualTo("변경 상품");
+    assertThat(product.getDescription()).isNull();
+    assertThat(product.getPrice()).isEqualTo(Money.of(20_000L));
+    assertThat(product.getCategory()).isSameAs(changedCategory);
+  }
+
+  @Test
+  void 전체_변경에서_상품명_검증이_실패하면_모든_필드를_유지한다() {
+    Product product = createProduct();
+    Category originalCategory = product.getCategory();
+
+    assertInvalidProductName(
+        () -> product.update("   ", "변경 설명", Money.of(20_000L), Category.create("생활가전")));
+
+    assertOriginalProductState(product, originalCategory);
+  }
+
+  @Test
+  void 전체_변경에서_가격_검증이_실패하면_모든_필드를_유지한다() {
+    Product product = createProduct();
+    Category originalCategory = product.getCategory();
+
+    assertInvalidProductPrice(
+        () -> product.update("변경 상품", "변경 설명", Money.of(0L), Category.create("생활가전")));
+
+    assertOriginalProductState(product, originalCategory);
+  }
+
+  @Test
+  void 전체_변경에서_Category_검증이_실패하면_모든_필드를_유지한다() {
+    Product product = createProduct();
+    Category originalCategory = product.getCategory();
+
+    assertInvalidProductCategory(
+        () -> product.update("변경 상품", "변경 설명", Money.of(20_000L), null));
+
+    assertOriginalProductState(product, originalCategory);
   }
 
   @Test
@@ -327,6 +420,23 @@ class ProductTest {
 
   private Category createCategory() {
     return Category.create("전자기기");
+  }
+
+  private void assertOriginalProductState(Product product, Category originalCategory) {
+    assertThat(product.getName()).isEqualTo(PRODUCT_NAME);
+    assertThat(product.getDescription()).isEqualTo(DESCRIPTION);
+    assertThat(product.getPrice()).isEqualTo(Money.of(10_000L));
+    assertThat(product.getCategory()).isSameAs(originalCategory);
+  }
+
+  private void setProductId(Product product, Long id) {
+    try {
+      Field field = Product.class.getDeclaredField("id");
+      field.setAccessible(true);
+      field.set(product, id);
+    } catch (ReflectiveOperationException exception) {
+      throw new AssertionError("테스트용 Product ID 설정에 실패했습니다.", exception);
+    }
   }
 
   private void assertInvalidProductName(Runnable action) {

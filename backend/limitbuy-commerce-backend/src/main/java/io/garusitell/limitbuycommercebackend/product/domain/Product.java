@@ -27,6 +27,7 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 public class Product {
 
   private static final int MAX_NAME_LENGTH = 200;
+  private static final int MAX_DESCRIPTION_LENGTH = 10_000;
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -91,6 +92,18 @@ public class Product {
     this.description = normalizedDescription;
   }
 
+  public void update(String name, String description, Money price, Category category) {
+    String normalizedName = normalizeName(name);
+    String normalizedDescription = normalizeDescription(description);
+    Money validatedPrice = validatePrice(price);
+    Category validatedCategory = validateCategory(category);
+
+    this.name = normalizedName;
+    this.description = normalizedDescription;
+    this.price = validatedPrice;
+    this.category = validatedCategory;
+  }
+
   public void changePrice(Money price) {
     Money validatedPrice = validatePrice(price);
     this.price = validatedPrice;
@@ -113,6 +126,13 @@ public class Product {
     return id;
   }
 
+  public String getProductNumber() {
+    if (id == null) {
+      throw new IllegalStateException("Product id must be assigned before creating product number");
+    }
+    return "PRD-" + id;
+  }
+
   public String getName() {
     return name;
   }
@@ -131,6 +151,10 @@ public class Product {
 
   public Category getCategory() {
     return category;
+  }
+
+  public Long getCategoryId() {
+    return category.getId();
   }
 
   public LocalDateTime getCreatedAt() {
@@ -160,7 +184,13 @@ public class Product {
     }
 
     String normalizedDescription = description.strip();
-    return normalizedDescription.isEmpty() ? null : normalizedDescription;
+    if (normalizedDescription.isEmpty()) {
+      return null;
+    }
+    if (normalizedDescription.length() > MAX_DESCRIPTION_LENGTH) {
+      throw new BusinessException(ProductErrorCode.INVALID_PRODUCT_DESCRIPTION);
+    }
+    return normalizedDescription;
   }
 
   private static Money validatePrice(Money price) {
