@@ -12,7 +12,7 @@ public record ProductCreateResult(
   public static ProductCreateResult from(Product product) {
     return new ProductCreateResult(
         product.getId(),
-        "PRD-" + product.getId(),
+        product.getProductNumber(),
         product.getStatus()
     );
   }

@@ -4,6 +4,8 @@ import io.garusitell.limitbuycommercebackend.global.exception.BusinessException;
 import io.garusitell.limitbuycommercebackend.product.application.command.ProductChangeCategoryCommand;
 import io.garusitell.limitbuycommercebackend.product.application.command.ProductChangePriceCommand;
 import io.garusitell.limitbuycommercebackend.product.application.command.ProductCreateCommand;
+import io.garusitell.limitbuycommercebackend.product.application.command.ProductSalesCommand;
+import io.garusitell.limitbuycommercebackend.product.application.command.ProductUpdateCommand;
 import io.garusitell.limitbuycommercebackend.product.application.command.ProductUpdateBasicInfoCommand;
 import io.garusitell.limitbuycommercebackend.product.application.result.ProductCreateResult;
 import io.garusitell.limitbuycommercebackend.product.domain.Category;
@@ -58,6 +60,27 @@ public class ProductApplicationService {
     Product product = getProduct(productId);
     Category category = getCategory(command.categoryId());
     product.changeCategory(category);
+  }
+
+  @Transactional
+  public void updateProduct(Long productId, ProductUpdateCommand command) {
+    Objects.requireNonNull(command, "command must not be null");
+    Product product = getProduct(productId);
+    Category category = getCategory(command.categoryId());
+    Money price = Money.of(command.price());
+    product.update(command.name(), command.description(), price, category);
+  }
+
+  @Transactional
+  public void changeSales(Long productId, ProductSalesCommand command) {
+    Objects.requireNonNull(command, "command must not be null");
+    Objects.requireNonNull(command.action(), "command action must not be null");
+    Product product = getProduct(productId);
+
+    switch (command.action()) {
+      case START -> product.startSale();
+      case STOP -> product.stopSale();
+    }
   }
 
   @Transactional

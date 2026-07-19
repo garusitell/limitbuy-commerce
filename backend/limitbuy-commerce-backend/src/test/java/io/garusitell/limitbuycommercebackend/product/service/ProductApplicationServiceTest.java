@@ -14,7 +14,10 @@ import io.garusitell.limitbuycommercebackend.global.exception.ErrorCode;
 import io.garusitell.limitbuycommercebackend.product.application.command.ProductChangeCategoryCommand;
 import io.garusitell.limitbuycommercebackend.product.application.command.ProductChangePriceCommand;
 import io.garusitell.limitbuycommercebackend.product.application.command.ProductCreateCommand;
+import io.garusitell.limitbuycommercebackend.product.application.command.ProductSalesAction;
+import io.garusitell.limitbuycommercebackend.product.application.command.ProductSalesCommand;
 import io.garusitell.limitbuycommercebackend.product.application.command.ProductUpdateBasicInfoCommand;
+import io.garusitell.limitbuycommercebackend.product.application.command.ProductUpdateCommand;
 import io.garusitell.limitbuycommercebackend.product.application.result.ProductCreateResult;
 import io.garusitell.limitbuycommercebackend.product.domain.Category;
 import io.garusitell.limitbuycommercebackend.product.domain.Money;
@@ -31,6 +34,7 @@ import java.lang.reflect.RecordComponent;
 import java.lang.reflect.Type;
 import java.util.Arrays;
 import java.util.Optional;
+import jakarta.persistence.Version;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -123,6 +127,24 @@ class ProductApplicationServiceTest {
   }
 
   @Test
+  void null_ProductUpdateCommand는_Repository_호출_전에_거부한다() {
+    assertNullCommand(() -> productApplicationService.updateProduct(PRODUCT_ID, null));
+
+    verifyNoInteractions(productRepository, categoryRepository);
+  }
+
+  @Test
+  void null_ProductSalesCommand와_null_action은_Repository_호출_전에_거부한다() {
+    assertNullCommand(() -> productApplicationService.changeSales(PRODUCT_ID, null));
+    assertThatThrownBy(() -> productApplicationService.changeSales(
+        PRODUCT_ID, new ProductSalesCommand(null)))
+        .isInstanceOf(NullPointerException.class)
+        .hasMessage("command action must not be null");
+
+    verifyNoInteractions(productRepository, categoryRepository);
+  }
+
+  @Test
   void null_Category_ID로_Product를_등록하면_404다() {
     // given
     ProductCreateCommand command = new ProductCreateCommand("상품", null, 1L, null);
@@ -170,6 +192,58 @@ class ProductApplicationServiceTest {
     assertBusinessException(
         () -> productApplicationService.createProduct(command),
         CommonErrorCode.INVALID_INPUT_VALUE);
+    verify(productRepository, never()).save(any());
+  }
+
+  @Test
+  void Product_등록_description은_null과_공백을_null로_정규화한다() {
+    Category category = createCategory();
+    when(categoryRepository.findById(CATEGORY_ID)).thenReturn(Optional.of(category));
+    when(productRepository.save(any(Product.class))).thenAnswer(invocation -> {
+      Product product = invocation.getArgument(0);
+      setProductId(product, PRODUCT_ID);
+      return product;
+    });
+
+    productApplicationService.createProduct(
+        new ProductCreateCommand("상품", null, 1L, CATEGORY_ID));
+    productApplicationService.createProduct(
+        new ProductCreateCommand("상품", "   ", 1L, CATEGORY_ID));
+
+    ArgumentCaptor<Product> captor = ArgumentCaptor.forClass(Product.class);
+    verify(productRepository, org.mockito.Mockito.times(2)).save(captor.capture());
+    assertThat(captor.getAllValues()).extracting(Product::getDescription)
+        .containsExactly(null, null);
+  }
+
+  @Test
+  void Product_등록_description은_strip_후_10000자까지_허용한다() {
+    Category category = createCategory();
+    String description = "설".repeat(10_000);
+    when(categoryRepository.findById(CATEGORY_ID)).thenReturn(Optional.of(category));
+    when(productRepository.save(any(Product.class))).thenAnswer(invocation -> {
+      Product product = invocation.getArgument(0);
+      setProductId(product, PRODUCT_ID);
+      return product;
+    });
+
+    productApplicationService.createProduct(
+        new ProductCreateCommand("상품", "  " + description + "  ", 1L, CATEGORY_ID));
+
+    ArgumentCaptor<Product> captor = ArgumentCaptor.forClass(Product.class);
+    verify(productRepository).save(captor.capture());
+    assertThat(captor.getValue().getDescription()).isEqualTo(description);
+  }
+
+  @Test
+  void Product_등록_description이_strip_후_10001자면_실패한다() {
+    when(categoryRepository.findById(CATEGORY_ID)).thenReturn(Optional.of(createCategory()));
+
+    assertBusinessException(
+        () -> productApplicationService.createProduct(
+            new ProductCreateCommand("상품", "  " + "설".repeat(10_001) + "  ", 1L, CATEGORY_ID)),
+        ProductErrorCode.INVALID_PRODUCT_DESCRIPTION);
+
     verify(productRepository, never()).save(any());
   }
 
@@ -272,6 +346,100 @@ class ProductApplicationServiceTest {
   }
 
   @Test
+  void Product_전체_정보를_변경하고_dirty_checking을_사용한다() {
+    Product product = createProduct();
+    Category changedCategory = Category.create("생활가전");
+    when(productRepository.findById(PRODUCT_ID)).thenReturn(Optional.of(product));
+    when(categoryRepository.findById(CATEGORY_ID)).thenReturn(Optional.of(changedCategory));
+
+    productApplicationService.updateProduct(
+        PRODUCT_ID,
+        new ProductUpdateCommand("  변경 상품  ", "   ", 20_000L, CATEGORY_ID));
+
+    assertThat(product.getName()).isEqualTo("변경 상품");
+    assertThat(product.getDescription()).isNull();
+    assertThat(product.getPrice()).isEqualTo(Money.of(20_000L));
+    assertThat(product.getCategory()).isSameAs(changedCategory);
+    verify(productRepository, never()).save(any());
+  }
+
+  @Test
+  void Product_전체_변경은_마지막_요청이_최종_상태가_된다() {
+    Product product = createProduct();
+    Category firstCategory = Category.create("생활가전");
+    Category lastCategory = Category.create("식품");
+    when(productRepository.findById(PRODUCT_ID)).thenReturn(Optional.of(product));
+    when(categoryRepository.findById(21L)).thenReturn(Optional.of(firstCategory));
+    when(categoryRepository.findById(22L)).thenReturn(Optional.of(lastCategory));
+
+    productApplicationService.updateProduct(
+        PRODUCT_ID, new ProductUpdateCommand("첫 요청", "첫 설명", 20_000L, 21L));
+    productApplicationService.updateProduct(
+        PRODUCT_ID, new ProductUpdateCommand("마지막 요청", "마지막 설명", 30_000L, 22L));
+
+    assertThat(product.getName()).isEqualTo("마지막 요청");
+    assertThat(product.getDescription()).isEqualTo("마지막 설명");
+    assertThat(product.getPrice()).isEqualTo(Money.of(30_000L));
+    assertThat(product.getCategory()).isSameAs(lastCategory);
+    assertThat(Arrays.stream(Product.class.getDeclaredFields())
+        .anyMatch(field -> field.isAnnotationPresent(Version.class))).isFalse();
+    verify(productRepository, never()).save(any());
+  }
+
+  @Test
+  void 전체_변경에서_Product가_없으면_404이며_Category를_조회하지_않는다() {
+    when(productRepository.findById(PRODUCT_ID)).thenReturn(Optional.empty());
+
+    assertBusinessException(
+        () -> productApplicationService.updateProduct(
+            PRODUCT_ID, new ProductUpdateCommand("상품", null, 1L, CATEGORY_ID)),
+        ProductErrorCode.PRODUCT_NOT_FOUND);
+
+    verifyNoInteractions(categoryRepository);
+    verify(productRepository, never()).save(any());
+  }
+
+  @Test
+  void 전체_변경에서_Category가_없으면_404이며_Product를_유지한다() {
+    Product product = createProduct();
+    Category originalCategory = product.getCategory();
+    when(productRepository.findById(PRODUCT_ID)).thenReturn(Optional.of(product));
+    when(categoryRepository.findById(CATEGORY_ID)).thenReturn(Optional.empty());
+
+    assertBusinessException(
+        () -> productApplicationService.updateProduct(
+            PRODUCT_ID, new ProductUpdateCommand("변경 상품", "변경 설명", 20_000L, CATEGORY_ID)),
+        CategoryErrorCode.CATEGORY_NOT_FOUND);
+
+    assertThat(product.getName()).isEqualTo("한정 상품");
+    assertThat(product.getDescription()).isEqualTo("상품 설명");
+    assertThat(product.getPrice()).isEqualTo(Money.of(10_000L));
+    assertThat(product.getCategory()).isSameAs(originalCategory);
+    verify(productRepository, never()).save(any());
+  }
+
+  @Test
+  void 전체_변경_description이_10001자면_모든_필드를_유지한다() {
+    Product product = createProduct();
+    Category originalCategory = product.getCategory();
+    when(productRepository.findById(PRODUCT_ID)).thenReturn(Optional.of(product));
+    when(categoryRepository.findById(CATEGORY_ID)).thenReturn(Optional.of(Category.create("생활가전")));
+
+    assertBusinessException(
+        () -> productApplicationService.updateProduct(
+            PRODUCT_ID,
+            new ProductUpdateCommand(
+                "변경 상품", "설".repeat(10_001), 20_000L, CATEGORY_ID)),
+        ProductErrorCode.INVALID_PRODUCT_DESCRIPTION);
+
+    assertThat(product.getName()).isEqualTo("한정 상품");
+    assertThat(product.getDescription()).isEqualTo("상품 설명");
+    assertThat(product.getPrice()).isEqualTo(Money.of(10_000L));
+    assertThat(product.getCategory()).isSameAs(originalCategory);
+    verify(productRepository, never()).save(any());
+  }
+
+  @Test
   void 존재하지_않는_Category로_변경하면_404이고_Product_상태를_유지한다() {
     // given
     Product product = createProduct();
@@ -327,6 +495,35 @@ class ProductApplicationServiceTest {
     productApplicationService.startSale(PRODUCT_ID);
     assertThat(product.getStatus()).isEqualTo(ProductStatus.ON_SALE);
     verify(productRepository, never()).save(any());
+  }
+
+  @Test
+  void 단일_판매_명령으로_START와_STOP을_처리하고_멱등하다() {
+    Product product = createProduct();
+    when(productRepository.findById(PRODUCT_ID)).thenReturn(Optional.of(product));
+
+    productApplicationService.changeSales(
+        PRODUCT_ID, new ProductSalesCommand(ProductSalesAction.START));
+    productApplicationService.changeSales(
+        PRODUCT_ID, new ProductSalesCommand(ProductSalesAction.START));
+    assertThat(product.getStatus()).isEqualTo(ProductStatus.ON_SALE);
+
+    productApplicationService.changeSales(
+        PRODUCT_ID, new ProductSalesCommand(ProductSalesAction.STOP));
+    productApplicationService.changeSales(
+        PRODUCT_ID, new ProductSalesCommand(ProductSalesAction.STOP));
+    assertThat(product.getStatus()).isEqualTo(ProductStatus.STOPPED);
+    verify(productRepository, never()).save(any());
+  }
+
+  @Test
+  void 판매_명령의_Product가_없으면_404다() {
+    when(productRepository.findById(PRODUCT_ID)).thenReturn(Optional.empty());
+
+    assertBusinessException(
+        () -> productApplicationService.changeSales(
+            PRODUCT_ID, new ProductSalesCommand(ProductSalesAction.START)),
+        ProductErrorCode.PRODUCT_NOT_FOUND);
   }
 
   @Test

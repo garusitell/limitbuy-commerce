@@ -35,7 +35,7 @@
 ## 상품 식별자
 
 - `id`는 IDENTITY 전략으로 생성하는 `Long` 타입의 기술 식별자다.
-- 화면 표시용 `productNumber`는 생성된 `id`에서 `PRD-{id}` 형식으로 파생하며 저장하지 않는다.
+- 화면 표시용 `productNumber`는 DB 저장 후 할당된 `id`에서 `PRD-{id}` 형식으로 파생하며 저장하지 않는다.
 - 전역 수동 `productCode`는 사용하지 않는다.
 - Category는 변경될 수 있으므로 `productNumber`에 포함하지 않는다.
 - 판매자 SKU는 향후 Store와 ProductVariant를 설계할 때 별도로 결정한다.
@@ -46,6 +46,7 @@
 - 상품명 중복은 허용한다.
 - 설명은 선택값이며 DB에 `null`을 허용한다.
 - 설명은 앞뒤 공백을 제거하고, 빈 설명은 `null`로 정규화한다.
+- 설명은 정규화 후 최대 10,000자다.
 - Product는 Category 하나에 반드시 소속된다.
 - 판매 상태와 관계없이 Category를 변경할 수 있으며, `null`로 변경할 수 없다.
 - Product와 Category의 연관관계는 LAZY로 조회한다.
@@ -93,6 +94,15 @@ Product는 항상 `DRAFT` 상태로 생성한다. 생성 요청에서 상태를 
 - 일반 사용자 목록에는 `ON_SALE` 상품만 노출한다.
 - 일반 사용자가 `DRAFT` 또는 `STOPPED` 상품 상세를 요청하면 `PRODUCT_NOT_FOUND`와 같은 404 응답을 반환한다.
 - 관리자는 모든 상태의 상품을 조회할 수 있다.
+- 검색어는 앞뒤 공백을 제거하고, 빈 값은 필터 없음으로 처리하며, 정규화 후 최대 200자다.
+- 공개 목록은 `Slice`, 관리자 목록은 선택적 상태 필터와 `Page`를 사용한다.
+- 목록 조회에서 Product의 Category 식별자를 모아 한 번에 조회한 뒤 `Map`으로 조립한다. Testcontainers MySQL 기준 공개 `Slice`는 2개, 관리자 `Page`는 3개 SQL을 사용하며 N+1이 발생하지 않았다.
+
+## 변경 규칙
+
+- 전체 수정은 상품명, 설명, 가격, Category를 하나의 요청으로 받는다.
+- 모든 변경값을 검증·정규화한 후 대입하며, 검증이 실패하면 기존 상태를 유지한다.
+- 현재는 단일 관리자를 기준으로 동시성 버전 검사 없이 마지막 요청 우선 방식을 사용한다.
 
 ## 삭제 정책
 
@@ -103,7 +113,9 @@ Product는 항상 `DRAFT` 상태로 생성한다. 생성 요청에서 상태를 
 
 ## ProductImage
 
-ProductImage는 Product와 JPA 연관관계를 가지는 별도 Entity다.
+ProductImage는 Product와 JPA 연관관계를 가지는 별도 Entity로 설계한다.
+
+현재 ProductImage Entity와 API는 구현되지 않았다. Product 조회 응답에서는 대표 이미지 URL을 `null`, 이미지 목록을 빈 목록으로 반환하는 placeholder만 제공한다.
 
 필드는 다음과 같다.
 
