@@ -4,13 +4,14 @@
 
 - 모든 응답은 프로젝트 공통 `ApiResponse<T>`로 감싼다.
 - 일반 사용자 상품 API는 `ON_SALE` 상품만 공개한다.
-- 관리자 API는 ADMIN 권한을 요구하도록 설계했지만, 현재는 인증 필요 설정만 있고 ADMIN 권한 검증은 구현되지 않았다.
+- `GET /api/products`와 그 하위 경로는 Access Token 쿠키가 없으면 익명으로 접근할 수 있다. 잘못된 `accessToken` 쿠키를 제출하면 401 응답을 반환한다.
+- `/api/admin/products`와 그 하위 경로의 모든 HTTP 메서드는 `ROLE_ADMIN` 권한이 필요하다. 익명 요청은 401, `ROLE_USER` 요청은 403 응답을 반환한다.
+- 인증·인가 실패 응답은 `CommonErrorCode`를 사용한 공통 `ApiResponse` JSON 형식이다.
 - HTTP Request DTO, Application Command와 Response DTO를 분리한다.
 - Application Command의 non-null은 내부 계약이며 공개 Business 오류로 정의하지 않는다.
 - Product HTTP Controller, Request DTO, Application Command와 Response DTO가 구현됐다.
 - 가격은 KRW 원 단위 정수로 전달한다.
 - 재고 정보는 이번 API 응답에 포함하지 않는다.
-- 현재 Security 설정에서는 회원가입·로그인·Health 외의 모든 요청에 인증을 요구하므로, 일반 사용자 Product GET도 인증 제외 경로가 아니다.
 
 ## 일반 사용자 Product API
 

@@ -1,6 +1,7 @@
 package io.garusitell.limitbuycommercebackend.global.security.jwt;
 
 import io.garusitell.limitbuycommercebackend.user.domain.UserRole;
+import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import java.nio.charset.StandardCharsets;
@@ -52,6 +53,27 @@ public class JwtTokenProvider {
         .expiration(expiration)
         .signWith(secretKey)
         .compact();
+  }
+
+  public JwtAuthenticationClaims parseAccessToken(String token) {
+    Claims claims = Jwts.parser()
+        .verifyWith(secretKey)
+        .build()
+        .parseSignedClaims(token)
+        .getPayload();
+
+    String subject = claims.getSubject();
+    String type = claims.get("type", String.class);
+    String role = claims.get("role", String.class);
+
+    if (claims.getExpiration() == null
+        || subject == null || subject.isBlank()
+        || !"access".equals(type)
+        || !("USER".equals(role) || "ADMIN".equals(role))) {
+      throw new IllegalArgumentException("Invalid access token claims");
+    }
+
+    return new JwtAuthenticationClaims(subject, role);
   }
 
 }
