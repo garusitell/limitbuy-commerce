@@ -26,7 +26,8 @@ GET /api/products?categoryId={categoryId}&keyword={keyword}&page={page}&size={si
 - 검색어는 앞뒤 공백을 제거하고, 빈 값은 필터 없음으로 처리하며, 정규화 후 최대 200자까지 허용한다.
 - 기본 정렬은 `createdAt DESC, id DESC`다.
 - `Slice` 기반 응답을 사용하며 전체 건수는 제공하지 않는다.
-- Product 목록을 조회한 뒤 Category 식별자를 모아 한 번에 조회하고 `Map`으로 결과를 조립한다. Testcontainers MySQL 검증에서 공개 `Slice`는 Product와 Category 총 2개 SQL을 사용했고 N+1이 발생하지 않았다.
+- Category와 대표 이미지를 페이지 단위로 일괄 조회한다. Testcontainers MySQL의 PI-09에서 상품이 있는 공개 `Slice`는 3개 SQL을 사용했고, 상품 수가 늘어도 쿼리 수는 유지됐다.
+- 대표 이미지는 `displayOrder`가 가장 낮은 이미지다. 이미지가 없으면 `representativeImageUrl`은 `null`이다.
 - 가격 범위와 가격순 정렬은 첫 구현 이후 확장한다.
 
 응답 항목:
@@ -46,7 +47,7 @@ GET /api/products/{productId}
 
 - `ON_SALE` 상품만 반환한다.
 - `DRAFT`, `STOPPED` 또는 존재하지 않는 상품은 모두 `PRODUCT_NOT_FOUND` 404로 처리한다.
-- 이미지가 없으면 `representativeImageUrl`은 `null`, 이미지 목록은 빈 목록이다.
+- `images`는 `displayOrder` 오름차순이며 각 항목에 `id`, `imageUrl`, `displayOrder`가 포함된다. 이미지가 없으면 `representativeImageUrl`은 `null`이고 `images`는 `[]`다.
 
 응답 항목:
 
@@ -111,7 +112,8 @@ GET /api/admin/products?status={status}&page={page}&size={size}
 - 상태 필터를 지원한다.
 - `Page`를 사용하고 전체 건수를 제공한다.
 - 기본 정렬은 `createdAt DESC, id DESC`다.
-- Product의 Category 식별자를 모아 한 번에 조회하고 `Map`으로 결과를 조립한다. Testcontainers MySQL 검증에서 관리자 `Page`는 Product, count, Category 총 3개 SQL을 사용했고 N+1이 발생하지 않았다.
+- Category와 대표 이미지를 페이지 단위로 일괄 조회한다. Testcontainers MySQL의 PI-09에서 전체 건수 쿼리를 실행하는 관리자 `Page`는 4개 SQL을 사용했다. 검증한 빈 공개·관리자 페이지는 이미지 쿼리 없이 각각 1개 SQL을 사용했다.
+- `representativeImageUrl`은 가장 낮은 `displayOrder`의 이미지 URL이며 이미지가 없으면 `null`이다.
 
 ### 관리자 Product 상세
 
@@ -120,6 +122,7 @@ GET /api/admin/products/{productId}
 ```
 
 - 모든 상태를 조회할 수 있다.
+- 대표 이미지와 `images`의 항목·정렬·빈 값 규칙은 공개 상품 상세와 같다.
 
 ### Product 전체 수정
 
@@ -155,7 +158,7 @@ Product Hard Delete API는 제공하지 않는다.
 
 ## 관리자 ProductImage API
 
-현재 ProductImage API와 영속화는 구현되지 않았다. Product 목록·상세 응답은 대표 이미지 URL을 `null`, 이미지 목록을 빈 목록으로 반환한다.
+이미지 변경 API는 `ROLE_ADMIN` 전용이다. 등록·순서 변경의 `displayOrder`와 순서 변경의 `imageId`에는 JSON 정수를 사용한다. 소수 숫자 토큰은 400으로 거부하고 기존 상태를 유지한다. 이미지 목록과 대표 이미지는 기존 상품 조회 응답에 포함된다.
 
 ### 이미지 추가
 
@@ -165,8 +168,10 @@ POST /api/admin/products/{productId}/images
 
 Request: `ProductImageCreateRequest`
 
-- `imageUrl`
-- `displayOrder`
+- `imageUrl`: 최대 2,048자이며 호스트가 있고 사용자 정보가 없는 HTTP(S) URL
+- `displayOrder`: 0 이상인 32비트 정수. 같은 상품 안에서 유일하다.
+
+성공 시 `201 Created`와 `ProductImageResponse`(`id`, `imageUrl`, `displayOrder`)를 반환한다. 잘못된 URL·순서는 400, 중복 순서는 409, 상품이 없으면 404를 반환한다. 서버는 등록 요청에서 외부 이미지 URL에 접속하지 않는다.
 
 ### 이미지 삭제
 
@@ -174,8 +179,9 @@ Request: `ProductImageCreateRequest`
 DELETE /api/admin/products/{productId}/images/{imageId}
 ```
 
-- DB의 ProductImage만 삭제한다.
-- 외부 스토리지 파일 삭제는 수행하지 않는다.
+- 성공 시 `200 OK`를 반환한다.
+- DB의 URL 참조를 삭제한다. 상품이나 해당 상품에 속한 이미지가 없으면 404를 반환한다.
+- 대표 이미지가 삭제되면 다음 순서 이미지가 대표가 된다. 마지막 이미지 삭제 후 대표 URL은 `null`이다.
 
 ### 이미지 전체 순서 변경
 
@@ -185,10 +191,10 @@ PUT /api/admin/products/{productId}/images/order
 
 Request: `ProductImageOrderUpdateRequest`
 
-- 해당 Product의 모든 `imageId`와 변경할 `displayOrder`를 전달한다.
-- 누락되거나 중복된 이미지 ID가 있으면 거부한다.
-- 중복된 `displayOrder`가 있으면 거부한다.
-- 다른 Product의 이미지가 포함되면 거부한다.
+- 요청 본문은 `{"images":[{"imageId":1,"displayOrder":1},{"imageId":2,"displayOrder":0}]}` 형태이며, 해당 상품의 모든 이미지 ID와 최종 순서를 전달한다.
+- 누락·중복·없는 이미지 ID, 다른 상품의 이미지 ID 또는 음수·소수 입력은 400으로 거부한다.
+- 중복된 `displayOrder`는 409, 상품이 없으면 404를 반환한다. 검증 실패 시 기존 순서와 대표 이미지를 유지한다.
+- 성공 시 `200 OK`를 반환하고, 이후 조회에 변경된 순서와 대표 이미지가 반영된다.
 
 ## 관리자 Category API
 
@@ -230,6 +236,8 @@ Request:
 - `ProductCreateRequest`
 - `ProductUpdateRequest`
 - `ProductSalesRequest`
+- `ProductImageCreateRequest`
+- `ProductImageOrderUpdateRequest`와 중첩 `Item`
 
 Response:
 
@@ -246,12 +254,10 @@ Response:
 Application Result:
 
 - `ProductCreateResult`
+- `ProductImageResult`
 
-아래 ProductImage·Category DTO는 해당 API를 구현할 때 추가할 예정이다.
+아래 Category DTO는 해당 API를 구현할 때 추가할 예정이다.
 
-- `ProductImageCreateRequest`
-- `ProductImageOrderUpdateRequest`
-- `ProductImageOrderItem`
 - `CategoryCreateRequest`
 - `CategoryUpdateRequest`
 - `CategoryResponse`
