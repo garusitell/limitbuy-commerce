@@ -8,6 +8,9 @@ group = 'io.garusitell'
 version = '0.0.1-SNAPSHOT'
 description = 'limitbuy-commerce-backend'
 
+// Keep the Testcontainers modules aligned with Docker Engine 29 support.
+ext['testcontainers.version'] = '1.21.4'
+
 java {
     toolchain {
         languageVersion = JavaLanguageVersion.of(21)

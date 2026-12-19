@@ -15,6 +15,12 @@ public record ProductDetailResult(
 ) {
 
   public static ProductDetailResult of(Product product, CategorySummaryResult category) {
+    return of(product, category, List.of());
+  }
+
+  public static ProductDetailResult of(
+      Product product, CategorySummaryResult category, List<ProductImageResult> images
+  ) {
     return new ProductDetailResult(
         product.getId(),
         product.getProductNumber(),
@@ -22,8 +28,8 @@ public record ProductDetailResult(
         product.getDescription(),
         product.getPrice().amount(),
         category,
-        null,
-        List.of()
+        ProductImageResult.representativeUrl(images),
+        List.copyOf(images)
     );
   }
 }

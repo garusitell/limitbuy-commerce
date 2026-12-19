@@ -1,9 +1,9 @@
-# Product·Category 스키마 초안
+# Product·Category 스키마 및 구현 현황
 
 ## 문서 상태
 
-이 문서는 Flyway 파일을 만들기 전의 스키마 초안이다.
-실제 Migration 버전과 아직 미확정된 문자열 길이는 구현 계획 승인 시 확정한다.
+Product·Category 섹션의 DDL은 Flyway 스키마 초안이며, `product_images` 섹션은 현재 JPA 구현과 MySQL 검증 결과를 설명한다.
+실제 Flyway Migration 버전과 아직 미확정된 문자열 길이는 별도 구현 계획 승인 시 확정한다.
 로컬 개발 DB의 `products` 테이블은 데이터가 0행인 상태에서 `product_code` 컬럼과 관련 Unique 인덱스를 제거했다.
 이 변경을 위한 Flyway Migration은 아직 작성하지 않았다.
 
@@ -82,6 +82,8 @@ CREATE INDEX idx_products_category_status_created_id
 
 ## product_images
 
+아래 DDL은 현재 JPA 매핑과 MySQL 테스트에서 확인한 컬럼·제약을 보여주는 참고용이다. 기본 설정은 Hibernate `ddl-auto: update`와 Flyway 비활성화이며, 실제 FK·CHECK 제약 이름은 Hibernate·MySQL이 생성할 수 있다.
+
 ```sql
 CREATE TABLE product_images (
   id BIGINT NOT NULL AUTO_INCREMENT,
@@ -102,22 +104,25 @@ CREATE TABLE product_images (
 
 규칙:
 
-- URL 문자열만 저장한다.
-- Product 안에서 `display_order`는 유일하다.
+- `id`는 JPA IDENTITY 기술 식별자다. `product_id`는 필수이며 `products.id`를 참조한다.
+- `image_url`에는 최대 2,048자의 외부 URL 문자열만 저장한다. `created_at`은 JPA Auditing에서 지정한다.
+- `display_order`는 0 이상의 `INT`이며, `(product_id, display_order)`는 유일하다.
 - 가장 낮은 `display_order`가 대표 이미지다.
 - ProductImage는 개별 Hard Delete를 허용한다.
-- 전체 순서 변경 중 Unique 제약과 충돌하지 않도록 갱신 전략을 구현 전에 정한다.
+- 전체 순서 변경은 상품 행에 쓰기 잠금을 건 후, 현재·최종 순서에 쓰이지 않는 임시값으로 먼저 플러시하고 같은 트랜잭션에서 최종 순서를 반영한다.
+- Testcontainers MySQL 8.4에서 FK, 상품별 순서 유일성, 음수 금지 CHECK 제약과 순서 교환 후 재조회를 검증했다. [ProductImage 구현 및 검증 결과](../features/product-image/docs/implementation-report.md)
 
 ## JPA 매핑 방향
 
 - `Money`는 `@Embedded`로 사용하며 `amount`를 Product의 `price` 컬럼에 매핑한다.
 - `ProductStatus`는 `EnumType.STRING`으로 저장한다.
-- ProductImage는 Product에 대한 `ManyToOne` 연관관계를 가진다.
+- ProductImage는 Product에 대한 필수 LAZY `ManyToOne` 연관관계를 가진다.
 - Product 목록 조회에서 이미지 연관관계로 인한 N+1이 발생하지 않도록 전용 조회 쿼리를 사용한다.
 - `createdAt`, `updatedAt`은 JPA Auditing으로 관리한다.
 
 ## Flyway 계획
 
+- `product_images`를 만드는 Flyway 마이그레이션은 아직 없다. 자동 DDL이 꺼진 배포 환경에서는 상품 API를 사용하기 전에 해당 스키마를 적용해야 한다.
 - 실제 파일은 구현 승인 후 생성한다.
 - 파일명 후보는 `V{next}__create_product_category_tables.sql`이다.
 - 기존 Migration을 확인한 뒤 `{next}`를 확정한다.

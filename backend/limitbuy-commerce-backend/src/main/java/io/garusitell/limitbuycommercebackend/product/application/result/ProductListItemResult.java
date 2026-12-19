@@ -12,13 +12,19 @@ public record ProductListItemResult(
 ) {
 
   public static ProductListItemResult of(Product product, CategorySummaryResult category) {
+    return of(product, category, null);
+  }
+
+  public static ProductListItemResult of(
+      Product product, CategorySummaryResult category, String representativeImageUrl
+  ) {
     return new ProductListItemResult(
         product.getId(),
         product.getProductNumber(),
         product.getName(),
         product.getPrice().amount(),
         category,
-        null
+        representativeImageUrl
     );
   }
 }

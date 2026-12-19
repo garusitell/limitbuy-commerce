@@ -9,6 +9,7 @@ import io.garusitell.limitbuycommercebackend.product.application.result.AdminPro
 import io.garusitell.limitbuycommercebackend.product.application.result.AdminProductPageResult;
 import io.garusitell.limitbuycommercebackend.product.application.result.CategorySummaryResult;
 import io.garusitell.limitbuycommercebackend.product.application.result.ProductDetailResult;
+import io.garusitell.limitbuycommercebackend.product.application.result.ProductImageResult;
 import io.garusitell.limitbuycommercebackend.product.application.result.ProductListItemResult;
 import io.garusitell.limitbuycommercebackend.product.application.result.ProductSliceResult;
 import io.garusitell.limitbuycommercebackend.product.domain.Product;
@@ -57,8 +58,10 @@ public class ProductQueryService {
     Pageable pageable = PageRequest.of(query.page(), query.size(), DEFAULT_SORT);
     Slice<Product> products = findPublicProducts(query.categoryId(), keyword, pageable);
     Map<Long, CategorySummaryResult> categoryMap = loadCategoryMap(products.getContent());
+    Map<Long, String> imageUrls = loadRepresentativeImageUrls(products.getContent());
     List<ProductListItemResult> items = products.getContent().stream()
-        .map(product -> ProductListItemResult.of(product, getCategory(categoryMap, product)))
+        .map(product -> ProductListItemResult.of(
+            product, getCategory(categoryMap, product), imageUrls.get(product.getId())))
         .toList();
 
     return new ProductSliceResult(
@@ -72,7 +75,7 @@ public class ProductQueryService {
   public ProductDetailResult getProduct(Long productId) {
     Product product = getPublicProduct(productId);
     CategorySummaryResult category = getCategory(loadCategoryMap(List.of(product)), product);
-    return ProductDetailResult.of(product, category);
+    return ProductDetailResult.of(product, category, loadImages(productId));
   }
 
   public AdminProductPageResult getAdminProducts(AdminProductListQuery query) {
@@ -84,8 +87,10 @@ public class ProductQueryService {
         ? productRepository.findAll(pageable)
         : productRepository.findAllByStatus(query.status(), pageable);
     Map<Long, CategorySummaryResult> categoryMap = loadCategoryMap(products.getContent());
+    Map<Long, String> imageUrls = loadRepresentativeImageUrls(products.getContent());
     List<AdminProductListItemResult> items = products.getContent().stream()
-        .map(product -> AdminProductListItemResult.of(product, getCategory(categoryMap, product)))
+        .map(product -> AdminProductListItemResult.of(
+            product, getCategory(categoryMap, product), imageUrls.get(product.getId())))
         .toList();
 
     return new AdminProductPageResult(
@@ -100,7 +105,22 @@ public class ProductQueryService {
   public AdminProductDetailResult getAdminProduct(Long productId) {
     Product product = getAnyProduct(productId);
     CategorySummaryResult category = getCategory(loadCategoryMap(List.of(product)), product);
-    return AdminProductDetailResult.of(product, category);
+    return AdminProductDetailResult.of(product, category, loadImages(productId));
+  }
+
+  private List<ProductImageResult> loadImages(Long productId) {
+    return productRepository.findOrderedImages(productId);
+  }
+
+  private Map<Long, String> loadRepresentativeImageUrls(List<Product> products) {
+    if (products.isEmpty()) {
+      return Map.of();
+    }
+    List<Long> productIds = products.stream().map(Product::getId).toList();
+    return productRepository.findRepresentativeImages(productIds).stream()
+        .collect(Collectors.toMap(
+            ProductRepository.RepresentativeImage::getProductId,
+            ProductRepository.RepresentativeImage::getImageUrl));
   }
 
   private Slice<Product> findPublicProducts(

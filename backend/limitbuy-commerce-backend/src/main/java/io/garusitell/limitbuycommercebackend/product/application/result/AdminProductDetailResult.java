@@ -23,6 +23,12 @@ public record AdminProductDetailResult(
       Product product,
       CategorySummaryResult category
   ) {
+    return of(product, category, List.of());
+  }
+
+  public static AdminProductDetailResult of(
+      Product product, CategorySummaryResult category, List<ProductImageResult> images
+  ) {
     return new AdminProductDetailResult(
         product.getId(),
         product.getProductNumber(),
@@ -31,8 +37,8 @@ public record AdminProductDetailResult(
         product.getPrice().amount(),
         product.getStatus(),
         category,
-        null,
-        List.of(),
+        ProductImageResult.representativeUrl(images),
+        List.copyOf(images),
         product.getCreatedAt(),
         product.getUpdatedAt()
     );
