@@ -62,15 +62,14 @@ GET /api/products/{productId}
 
 ## 일반 사용자 Category API
 
-현재 Category HTTP API는 구현되지 않았다.
-
 ### Category 목록
 
 ```http
 GET /api/categories
 ```
 
-- Category를 이름 오름차순으로 반환한다.
+- Access Token 쿠키 없이 익명으로 조회할 수 있다. 잘못된 `accessToken` 쿠키를 보내면 기존 JWT 필터가 401을 반환한다.
+- 성공 시 `200 OK`와 `ApiResponse<List<CategorySummaryResponse>>`를 반환한다. `data`에는 `id`와 `name`이 이름 오름차순으로 포함되며, 카테고리가 없으면 `[]`를 반환한다.
 
 ## 관리자 Product API
 
@@ -198,7 +197,7 @@ Request: `ProductImageOrderUpdateRequest`
 
 ## 관리자 Category API
 
-현재 관리자 Category HTTP API는 구현되지 않았다.
+현재 관리자 Category API는 등록을 제공한다. 이름 수정과 삭제는 아래 후속 범위에 남겨둔다.
 
 ### Category 등록
 
@@ -206,11 +205,16 @@ Request: `ProductImageOrderUpdateRequest`
 POST /api/admin/categories
 ```
 
-Request: `CategoryCreateRequest`
+요청 본문은 `{"name":"신발"}` 형식이다.
 
-- `name`
+- `ROLE_ADMIN` 전용이다. 익명 요청은 401, 일반 사용자 요청은 403을 반환한다.
+- 이름은 앞뒤 공백을 제거한 후 1~100자여야 한다. 이름이 없거나 유효하지 않으면 400을 반환한다.
+- 성공 시 `201 Created`와 `ApiResponse<CategorySummaryResponse>`를 반환한다. `data`에는 등록된 `id`와 정규화한 `name`이 들어간다.
+- 이미 사용 중인 이름은 409를 반환한다. 동시에 같은 이름을 등록해도 DB 유일성 제약으로 한 건만 저장된다.
 
 ### Category 이름 수정
+
+후속 범위이며 아직 구현되지 않았다.
 
 ```http
 PATCH /api/admin/categories/{categoryId}
@@ -221,6 +225,8 @@ Request: `CategoryUpdateRequest`
 - `name`
 
 ### Category 삭제
+
+후속 범위이며 아직 구현되지 않았다.
 
 ```http
 DELETE /api/admin/categories/{categoryId}
@@ -238,6 +244,7 @@ Request:
 - `ProductSalesRequest`
 - `ProductImageCreateRequest`
 - `ProductImageOrderUpdateRequest`와 중첩 `Item`
+- `CategoryCreateRequest`
 
 Response:
 
@@ -255,12 +262,9 @@ Application Result:
 
 - `ProductCreateResult`
 - `ProductImageResult`
+- `CategorySummaryResult`
 
-아래 Category DTO는 해당 API를 구현할 때 추가할 예정이다.
-
-- `CategoryCreateRequest`
-- `CategoryUpdateRequest`
-- `CategoryResponse`
+`CategoryUpdateRequest`는 이름 수정 API의 후속 DTO다.
 
 ## 예상 오류
 
