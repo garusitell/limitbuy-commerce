@@ -41,6 +41,8 @@ public class SecurityConfig {
                 "/api/users/signup",
                 "/api/users/login").permitAll()
             .requestMatchers(HttpMethod.GET, "/api/products", "/api/products/**").permitAll()
+            .requestMatchers(HttpMethod.GET, "/api/categories").permitAll()
+            .requestMatchers(HttpMethod.POST, "/api/admin/categories").hasRole("ADMIN")
             .requestMatchers("/api/admin/products", "/api/admin/products/**").hasRole("ADMIN")
             .anyRequest().authenticated())
         .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
